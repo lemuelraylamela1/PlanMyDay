@@ -55,6 +55,7 @@ export default async function GuestsPage({
     dietaryRestrictions: g.dietaryRestrictions,
     plusOneAllowed: g.plusOneAllowed,
     plusOneName: g.plusOneName,
+    pax: g.pax,
     notes: g.notes,
     groupId: g.groupId,
     groupName: g.group?.name ?? null,
@@ -65,10 +66,33 @@ export default async function GuestsPage({
       <PageHeader title="Guests" description="Manage your guest list, RSVPs and invitations" />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Total" value={stats.total} icon={Users} />
-        <StatCard label="Accepted" value={stats.accepted} icon={CheckCircle2} accent="success" />
-        <StatCard label="Declined" value={stats.declined} icon={XCircle} accent="destructive" />
-        <StatCard label="Pending" value={stats.pending} icon={Clock} accent="warning" />
+        <StatCard
+          label="Total pax"
+          value={stats.pax.total}
+          icon={Users}
+          hint={`${stats.total} ${stats.total === 1 ? "invitation" : "invitations"}`}
+        />
+        <StatCard
+          label="Accepted pax"
+          value={stats.pax.accepted}
+          icon={CheckCircle2}
+          accent="success"
+          hint={`${stats.accepted} ${stats.accepted === 1 ? "invitation" : "invitations"}`}
+        />
+        <StatCard
+          label="Declined pax"
+          value={stats.pax.declined}
+          icon={XCircle}
+          accent="destructive"
+          hint={`${stats.declined} ${stats.declined === 1 ? "invitation" : "invitations"}`}
+        />
+        <StatCard
+          label="Pending pax"
+          value={stats.pax.pending}
+          icon={Clock}
+          accent="warning"
+          hint={`${stats.pending} ${stats.pending === 1 ? "invitation" : "invitations"}`}
+        />
       </div>
 
       <GuestsTable

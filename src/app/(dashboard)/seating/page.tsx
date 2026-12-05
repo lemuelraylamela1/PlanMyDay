@@ -27,6 +27,7 @@ const guestFields = {
   mealPreference: true,
   dietaryRestrictions: true,
   plusOneName: true,
+  pax: true,
   groupId: true,
   deletedAt: true,
   group: { select: { name: true, deletedAt: true } },

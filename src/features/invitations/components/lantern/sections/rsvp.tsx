@@ -70,6 +70,8 @@ export function Rsvp({ token, guest, response }: Props) {
   const mealChoices: readonly string[] = wedding.rsvp.mealOptions;
   const guestName = guest?.name ?? "Guest";
   const plusOneAllowed = guest?.plusOneAllowed ?? false;
+  // Invitations "for N": the guest says how many of the N are coming.
+  const reservedPax = guest?.pax && guest.pax > 1 ? Math.min(guest.pax, 20) : 0;
   // Ninong & Ninang share one invite — partner is already known, so no prompt.
   const sponsorPartner = guest?.sponsorPartnerName?.trim() || null;
 
@@ -107,6 +109,9 @@ export function Rsvp({ token, guest, response }: Props) {
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [checkIn, setCheckIn] = React.useState<InvitationCheckIn | null>(guest?.checkIn ?? null);
+  const [partyCount, setPartyCount] = React.useState<number>(() =>
+    reservedPax ? Math.min(reservedPax, Math.max(1, response?.partySize ?? reservedPax)) : 1,
+  );
 
   // Bumped whenever field values are replaced programmatically, so the
   // uncontrolled <FreeText> fields re-sync their DOM value.
@@ -118,6 +123,9 @@ export function Rsvp({ token, guest, response }: Props) {
     setAttending(next?.attending ?? null);
     setMeals(parseMeals(next?.mealPreference, mealChoices));
     setDietaryRestrictions(next?.dietaryRestrictions ?? "");
+    if (reservedPax) {
+      setPartyCount(Math.min(reservedPax, Math.max(1, next?.partySize ?? reservedPax)));
+    }
     setPlusOneName(next?.plusOneName ?? sponsorPartner ?? "");
     setMessage(parts.note);
     setSuggestedHashtags(parts.hashtags);
@@ -156,7 +164,13 @@ export function Rsvp({ token, guest, response }: Props) {
 
     const reply: InvitationResponse = {
       attending,
-      partySize: attending && plusOneAllowed && plusOneName.trim() ? 2 : 1,
+      partySize: !attending
+        ? 1
+        : reservedPax
+          ? Math.min(reservedPax, Math.max(1, partyCount))
+          : plusOneAllowed && plusOneName.trim()
+            ? 2
+            : 1,
       mealPreference: attending ? mealPreference : null,
       dietaryRestrictions: attending ? dietaryRestrictions.trim() || null : null,
       plusOneName: attending && plusOneAllowed ? plusOneName.trim() || null : null,
@@ -316,6 +330,12 @@ export function Rsvp({ token, guest, response }: Props) {
                   {status === "ACCEPTED" && savedResponse && (
                     <dl className="mt-6 w-full max-w-sm divide-y divide-[#b8860b]/15 overflow-hidden rounded-2xl border border-[#b8860b]/25 bg-[#fffaf0]/85 text-left shadow-[0_6px_18px_-12px_rgba(74,47,12,0.45)]">
                       <SummaryRow label="Attending" value="Yes, joyfully" />
+                      {reservedPax > 0 ? (
+                        <SummaryRow
+                          label="Guests"
+                          value={`${savedResponse.partySize} of ${reservedPax}`}
+                        />
+                      ) : null}
                       <SummaryRow
                         label="Meal"
                         value={savedResponse.mealPreference || "To be confirmed"}
@@ -411,6 +431,42 @@ export function Rsvp({ token, guest, response }: Props) {
                         }}
                       />
                     </div>
+
+                    {attending === true && reservedPax > 0 && (
+                      <div className="mt-5">
+                        <p className={cn("text-center", bodyCls)}>
+                          This invitation is for{" "}
+                          <strong className="font-semibold">{reservedPax} guests</strong>. How many
+                          of you are coming?
+                        </p>
+                        <div
+                          role="radiogroup"
+                          aria-label="Number of guests attending"
+                          className="mt-3 flex flex-wrap justify-center gap-2"
+                        >
+                          {Array.from({ length: reservedPax }, (_, i) => i + 1).map((n) => {
+                            const active = partyCount === n;
+                            return (
+                              <button
+                                key={n}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                onClick={() => setPartyCount(n)}
+                                className={cn(
+                                  "h-12 min-w-12 rounded-xl border px-4 font-serif text-xl tabular-nums transition",
+                                  active
+                                    ? "border-[#b8860b] bg-[#b8860b] text-[#fffaf0] shadow-[0_4px_14px_rgba(184,134,11,0.35)]"
+                                    : "border-[#b8860b]/40 bg-[#fffaf0] text-[#2a1540] hover:border-[#b8860b]/70",
+                                )}
+                              >
+                                {n}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </Step>
 
                   <AnimatePresence initial={false}>

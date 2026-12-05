@@ -95,6 +95,7 @@ const emptyGuest: GuestInput = {
   dietaryRestrictions: "",
   plusOneAllowed: false,
   plusOneName: "",
+  pax: 0,
   groupId: "",
   notes: "",
 };
@@ -151,6 +152,9 @@ export function GuestFormDialog({
   const title = watch("title");
 
   const isSponsor = mode === "sponsor";
+  const rawPax = Number(watch("pax"));
+  const paxValue = Number.isFinite(rawPax) && rawPax > 0 ? Math.floor(rawPax) : 0;
+  const autoPax = isSponsor || (plusOneAllowed && watch("plusOneName")?.trim()) ? 2 : 1;
   const firstName = watch("firstName");
   const lastName = watch("lastName");
   const preferredName = watch("preferredName");
@@ -427,6 +431,30 @@ export function GuestFormDialog({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <Label htmlFor="pax">Pax (seats on this invitation)</Label>
+                <span className="text-xs text-muted-foreground">0 = auto</span>
+              </div>
+              <Input
+                id="pax"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={20}
+                step={1}
+                {...register("pax", { valueAsNumber: true })}
+              />
+              {errors.pax ? (
+                <p className="text-xs text-destructive">{errors.pax.message}</p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {paxValue > 0
+                    ? `Counts as ${paxValue} ${paxValue === 1 ? "guest" : "guests"} and ${paxValue} ${paxValue === 1 ? "seat" : "seats"}.`
+                    : `Auto: counts as ${autoPax} (${autoPax === 2 ? "with plus-one" : "just this guest"}).`}
+                </p>
+              )}
             </div>
             {!isSponsor && (
               <>

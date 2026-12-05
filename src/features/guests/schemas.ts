@@ -27,6 +27,8 @@ const guestFields = z.object({
   dietaryRestrictions: z.string().max(240).optional().or(z.literal("")),
   plusOneAllowed: z.boolean().default(false),
   plusOneName: z.string().max(120).optional().or(z.literal("")),
+  /** Seats on this invitation; 0 = automatic (1, or 2 with a plus-one). */
+  pax: z.coerce.number().int().min(0, "Pax can't be negative").max(20, "20 pax max").default(0),
   groupId: z.string().uuid().optional().or(z.literal("")),
   notes: z.string().max(1000).optional().or(z.literal("")),
 });
@@ -62,6 +64,7 @@ export const guestSortFields = [
   "rsvpStatus",
   "invitationStatus",
   "facebook",
+  "pax",
 ] as const;
 
 export const guestSortFieldSchema = z.enum(guestSortFields);

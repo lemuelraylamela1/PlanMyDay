@@ -1,4 +1,5 @@
 import { formatGuestDisplayName, GUEST_TITLE_OPTIONS } from "@/features/guests/display-name";
+import { guestHeadcount } from "@/features/guests/pax";
 
 export type GuestSide = "BRIDE" | "GROOM" | "BOTH";
 export type RsvpStatus = "PENDING" | "ACCEPTED" | "DECLINED" | "TENTATIVE";
@@ -15,6 +16,8 @@ export interface SeatGuest {
   mealPreference: string | null;
   dietaryRestrictions: string | null;
   plusOneName: string | null;
+  /** Seats on the invitation; 0 = automatic. */
+  pax: number;
   seatNumber: number | null;
 }
 
@@ -44,6 +47,7 @@ export interface SeatGuestSource {
   mealPreference?: string | null;
   dietaryRestrictions?: string | null;
   plusOneName?: string | null;
+  pax?: number | null;
 }
 
 export interface GuestSection {
@@ -68,6 +72,7 @@ type SeatPerson = {
   id: string;
   name: string;
   plusOneName?: string | null;
+  pax?: number | null;
   seatNumber?: number | null;
 };
 
@@ -134,15 +139,18 @@ export function sideDotClass(side: GuestSide) {
   return "bg-amber-500";
 }
 
-export function partySize(guest: { plusOneName?: string | null }) {
-  return guest.plusOneName?.trim() ? 2 : 1;
+type PartyInfo = { plusOneName?: string | null; pax?: number | null };
+
+/** Seats this invitation takes: its pax, or 1 / 2 (with plus-one) when pax is 0. */
+export function partySize(guest: PartyInfo) {
+  return guestHeadcount(guest);
 }
 
-export function occupiedSeats(guests: { plusOneName?: string | null }[]) {
+export function occupiedSeats(guests: PartyInfo[]) {
   return guests.reduce((total, guest) => total + partySize(guest), 0);
 }
 
-export function openSeats(table: { capacity: number; guests: { plusOneName?: string | null }[] }) {
+export function openSeats(table: { capacity: number; guests: PartyInfo[] }) {
   return table.capacity - occupiedSeats(table.guests);
 }
 
@@ -188,6 +196,7 @@ export function toSeatGuest(guest: SeatGuestSource, seatNumber?: number | null):
     mealPreference: blankToNull(guest.mealPreference),
     dietaryRestrictions: blankToNull(guest.dietaryRestrictions),
     plusOneName: blankToNull(guest.plusOneName),
+    pax: guest.pax ?? 0,
     seatNumber: seatNumber ?? null,
   };
 }
@@ -215,7 +224,9 @@ export function guestStatusLabel(guest: SeatGuest) {
 
 export function guestDetail(guest: SeatGuest) {
   const parts: string[] = [];
-  if (guest.plusOneName) parts.push(`with ${guest.plusOneName}`);
+  const size = partySize(guest);
+  if (guest.plusOneName && size <= 2) parts.push(`with ${guest.plusOneName}`);
+  else if (size > 1) parts.push(`${size} pax`);
   if (guest.groupName) parts.push(guest.groupName);
   if (guest.mealPreference) parts.push(guest.mealPreference);
   if (guest.dietaryRestrictions) parts.push(guest.dietaryRestrictions);
@@ -305,7 +316,7 @@ function personOrder(a: SeatPerson, b: SeatPerson) {
 
 export function seatLayout(people: SeatPerson[], capacity: number) {
   const span = Math.max(capacity, occupiedSeats(people), 1);
-  const seats: ({ id: string; plusOne: boolean } | null)[] = Array.from(
+  const seats: ({ id: string; plusOne: boolean; companion: number } | null)[] = Array.from(
     { length: span },
     () => null,
   );
@@ -331,8 +342,10 @@ export function seatLayout(people: SeatPerson[], capacity: number) {
     const size = partySize(person);
     const preferred = person.seatNumber;
     const start = preferred != null && fits(preferred, size) ? preferred : firstFit(size);
-    seats[start] = { id: person.id, plusOne: false };
-    if (size === 2) seats[start + 1] = { id: person.id, plusOne: true };
+    seats[start] = { id: person.id, plusOne: false, companion: 0 };
+    for (let offset = 1; offset < size; offset += 1) {
+      seats[start + offset] = { id: person.id, plusOne: true, companion: offset };
+    }
   }
 
   return seats;
@@ -359,9 +372,17 @@ export function buildSeatSlots(guests: SeatGuest[], capacity: number): SeatSlot[
   const byId = new Map(guests.map((guest) => [guest.id, guest]));
   return seatLayout(guests, capacity).map((seat, index) => {
     const guest = seat ? byId.get(seat.id) : undefined;
-    const name = seat?.plusOne ? (guest?.plusOneName ?? "Guest") : (guest?.name ?? "Open seat");
+    const companionName =
+      seat?.companion === 1 && guest?.plusOneName
+        ? guest.plusOneName
+        : `Guest of ${guest?.name ?? "guest"}`;
+    const name = seat?.plusOne ? companionName : (guest?.name ?? "Open seat");
     return {
-      key: seat ? (seat.plusOne ? `${seat.id}:plus` : seat.id) : `empty-${index}`,
+      key: seat
+        ? seat.plusOne
+          ? `${seat.id}:plus${seat.companion > 1 ? `:${seat.companion}` : ""}`
+          : seat.id
+        : `empty-${index}`,
       index,
       guestId: seat?.id ?? null,
       initials: seat && guest ? guestInitials(name) : "",
@@ -397,7 +418,9 @@ export function moveGuestToSeat(
   if (toIndex < 0 || toIndex >= layout.length) return "blocked";
   if (target?.id === guestId) return "same";
 
-  const start = draggingPlusOne && size === 2 ? Math.max(0, toIndex - 1) : toIndex;
+  // Dragging a companion seat moves the whole party; keep the drop seat inside it.
+  const companionOffset = draggingPlusOne ? 1 : 0;
+  const start = draggingPlusOne && size >= 2 ? Math.max(0, toIndex - companionOffset) : toIndex;
   const occupied = new Set<number>();
   for (const [id, seatNumber] of resolved) {
     if (id === guestId) continue;

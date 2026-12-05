@@ -94,7 +94,7 @@ const seatingCollision: CollisionDetection = (args) => {
 
 function fullMessage(guest: SeatGuest | undefined) {
   if (guest && partySize(guest) > 1) {
-    return `${guest.name} needs ${partySize(guest)} seats, including their plus one.`;
+    return `${guest.name} needs ${partySize(guest)} seats for their party.`;
   }
   return "That table doesn't have an open seat.";
 }

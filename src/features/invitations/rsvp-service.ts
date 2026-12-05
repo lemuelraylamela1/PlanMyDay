@@ -1,4 +1,5 @@
 import "server-only";
+import { maxPartySize } from "@/features/guests/pax";
 
 import { revalidatePath } from "next/cache";
 
@@ -67,8 +68,8 @@ export async function submitRsvpForGuest(
   if (!guest) return { ok: false, error: "Invitation not found." };
 
   const status = input.attending ? "ACCEPTED" : "DECLINED";
-  // Anti plus-one: only allow party of 2 when the guest is explicitly allowed a plus-one.
-  const maxParty = guest.plusOneAllowed ? 2 : 1;
+  // Party size is capped by the invitation: its pax, or 1 / 2 (plus-one) when pax is 0.
+  const maxParty = maxPartySize(guest);
   const partySize = Math.min(maxParty, Math.max(1, input.partySize));
   const mealPreference = normalizeOptional(input.mealPreference);
   const dietaryRestrictions = normalizeOptional(input.dietaryRestrictions);

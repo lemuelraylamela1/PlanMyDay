@@ -78,7 +78,7 @@ async function seatGuests(
   const [guests, table] = await Promise.all([
     db.guest.findMany({
       where: { id: { in: uniqueIds }, weddingId, deletedAt: null },
-      select: { id: true, firstName: true, rsvpStatus: true, plusOneName: true },
+      select: { id: true, firstName: true, rsvpStatus: true, plusOneName: true, pax: true },
     }),
     db.seatingTable.findFirst({
       where: { id: tableId, weddingId, deletedAt: null },
@@ -98,7 +98,7 @@ async function seatGuests(
       guestId: { notIn: uniqueIds },
       guest: { deletedAt: null },
     },
-    select: { guest: { select: { plusOneName: true } } },
+    select: { guest: { select: { plusOneName: true, pax: true } } },
   });
   const open = table.capacity - occupiedSeats(existing.map((row) => row.guest));
   if (incoming > open) {
@@ -187,6 +187,7 @@ async function persistSeatNumbers(weddingId: string, tableId: string, capacity: 
       guest: {
         select: {
           plusOneName: true,
+          pax: true,
           title: true,
           firstName: true,
           lastName: true,
@@ -229,7 +230,7 @@ export async function reorderSeatsAction(
 
   const assignments = await db.seatAssignment.findMany({
     where: { tableId, weddingId: wedding.id, guest: { deletedAt: null } },
-    select: { guestId: true, guest: { select: { plusOneName: true, firstName: true } } },
+    select: { guestId: true, guest: { select: { plusOneName: true, pax: true, firstName: true } } },
   });
   const byId = new Map(assignments.map((assignment) => [assignment.guestId, assignment]));
   const uniqueIds = new Set(parsed.data.map((seat) => seat.guestId));

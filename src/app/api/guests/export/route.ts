@@ -1,4 +1,5 @@
 import { getCurrentWedding } from "@/lib/wedding-context";
+import { guestHeadcount } from "@/features/guests/pax";
 import {
   buildExcelWorkbook,
   excelResponse,
@@ -22,6 +23,7 @@ const columns: ExcelColumn[] = [
   { key: "dietaryRestrictions", header: "Dietary restrictions", width: 22 },
   { key: "plusOneAllowed", header: "Plus one", width: 12, align: "Center" },
   { key: "plusOneName", header: "Plus one name", width: 18 },
+  { key: "pax", header: "Pax", width: 8, align: "Center" },
   { key: "notes", header: "Notes", width: 28 },
 ];
 
@@ -45,6 +47,7 @@ export async function GET() {
     dietaryRestrictions: guest.dietaryRestrictions ?? "",
     plusOneAllowed: guest.plusOneAllowed ? "Yes" : "No",
     plusOneName: guest.plusOneName ?? "",
+    pax: guestHeadcount(guest),
     notes: guest.notes ?? "",
   }));
 

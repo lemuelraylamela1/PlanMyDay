@@ -55,7 +55,7 @@ export function TableCard({
   const subtitle = [
     shapeLabel(table.shape),
     occupancyLabel(open),
-    plusOnes > 0 ? `${plusOnes} plus ${plusOnes === 1 ? "one" : "ones"}` : null,
+    plusOnes > 0 ? `${plusOnes} ${plusOnes === 1 ? "companion" : "companions"}` : null,
   ]
     .filter(Boolean)
     .join(" · ");

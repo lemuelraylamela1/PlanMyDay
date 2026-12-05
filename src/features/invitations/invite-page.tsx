@@ -45,6 +45,7 @@ export async function renderInviteByToken(token: string) {
       guest={{
         name: formatGuestDisplayName(guest),
         plusOneAllowed: guest.plusOneAllowed,
+        pax: guest.pax,
         sponsorPartnerName: isPrincipalSponsor(guest) ? guest.plusOneName : null,
         rsvpStatus: guest.rsvpStatus,
         checkIn,

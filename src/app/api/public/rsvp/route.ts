@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { maxPartySize } from "@/features/guests/pax";
 
 import { assertProductionEnv, env } from "@/lib/env";
 import { hashToken } from "@/lib/tokens";
@@ -84,6 +85,7 @@ export async function GET(request: Request) {
         displayName: guestDisplayName,
         email: guest.email,
         plusOneAllowed: guest.plusOneAllowed,
+        pax: maxPartySize(guest),
       },
       wedding: {
         title: wedding.title,
@@ -126,7 +128,7 @@ export async function POST(request: Request) {
   }
 
   const attending = parsed.data.attending === "yes";
-  const maxParty = invitation.guest.plusOneAllowed ? 2 : 1;
+  const maxParty = maxPartySize(invitation.guest);
   const result = await submitRsvpForGuest({
     weddingId: invitation.wedding.id,
     guestId: invitation.guest.id,

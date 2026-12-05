@@ -49,7 +49,9 @@ function SeatMarker({
     isDragging,
   } = useDraggable({
     id: slot.guestId
-      ? seatDragId(slot.guestId, slot.plusOne)
+      ? slot.plusOne
+        ? `seat-icon:${slot.key}`
+        : seatDragId(slot.guestId, false)
       : `seat-empty:${tableId}:${slot.index}`,
     disabled: !canDrag,
     data: canDrag
@@ -59,7 +61,7 @@ function SeatMarker({
           tableId,
           plusOne: slot.plusOne,
           guest:
-            slot.plusOne && guest ? { ...guest, name: guest.plusOneName || guest.name } : guest,
+            slot.plusOne && guest ? { ...guest, name: slot.name } : guest,
         }
       : undefined,
   });
@@ -68,7 +70,7 @@ function SeatMarker({
     data: { kind: "seat-slot" as const, tableId, index: slot.index },
   });
   const title = slot.plusOne
-    ? `${slot.name}, plus one. Drag to another seat.`
+    ? `${slot.name}. Drag to move the whole party.`
     : slot.filled
       ? `${slot.name}. Drag to another seat.`
       : "Open seat";

@@ -69,7 +69,9 @@ import {
   deleteGuestsAction,
   bulkInviteAction,
   updateInvitationStatusAction,
+  updateGuestPaxAction,
 } from "@/features/guests/actions";
+import { guestHeadcount } from "@/features/guests/pax";
 import { formatGuestDisplayName, isPrincipalSponsor } from "@/features/guests/display-name";
 import { normalizeExternalUrl, type GuestSortField } from "@/features/guests/schemas";
 import { generateInviteAction, regenerateInviteAction } from "@/features/invitations/actions";
@@ -93,6 +95,7 @@ export interface GuestRow {
   dietaryRestrictions: string | null;
   plusOneAllowed: boolean;
   plusOneName: string | null;
+  pax: number;
   notes: string | null;
   groupId: string | null;
   groupName: string | null;
@@ -210,6 +213,7 @@ export function GuestsTable({ guests, groups, page, total, pageSize, filter }: P
       dietaryRestrictions: g.dietaryRestrictions ?? "",
       plusOneAllowed: g.plusOneAllowed,
       plusOneName: g.plusOneName ?? "",
+      pax: g.pax ?? 0,
       groupId: g.groupId ?? "",
       notes: g.notes ?? "",
     });
@@ -426,6 +430,13 @@ export function GuestsTable({ guests, groups, page, total, pageSize, filter }: P
                   onSort={() => toggleSort("group")}
                 /> */}
                 <SortableTableHead
+                  label="Pax"
+                  className="w-[88px]"
+                  active={filter.sortBy === "pax"}
+                  order={filter.sortOrder ?? "asc"}
+                  onSort={() => toggleSort("pax")}
+                />
+                <SortableTableHead
                   label="RSVP"
                   active={filter.sortBy === "rsvpStatus"}
                   order={filter.sortOrder ?? "asc"}
@@ -495,6 +506,9 @@ export function GuestsTable({ guests, groups, page, total, pageSize, filter }: P
                     {g.side.toLowerCase()}
                   </TableCell>
                   {/* <TableCell className="hidden lg:table-cell">{g.groupName ?? "—"}</TableCell> */}
+                  <TableCell>
+                    <PaxCell guest={g} />
+                  </TableCell>
                   <TableCell>
                     <Badge variant={rsvpVariant[g.rsvpStatus]}>{g.rsvpStatus}</Badge>
                   </TableCell>
@@ -669,6 +683,74 @@ export function GuestsTable({ guests, groups, page, total, pageSize, filter }: P
           ) : null}
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/**
+ * Inline pax editor. Type a number and press Enter (or click away) to save.
+ * Empty / 0 = automatic (1, or 2 with a plus-one).
+ */
+function PaxCell({ guest }: { guest: GuestRow }) {
+  const router = useRouter();
+  const [value, setValue] = React.useState(guest.pax > 0 ? String(guest.pax) : "");
+  const [saving, setSaving] = React.useState(false);
+  const auto = guestHeadcount({ pax: 0, plusOneName: guest.plusOneAllowed ? guest.plusOneName : null });
+
+  React.useEffect(() => {
+    setValue(guest.pax > 0 ? String(guest.pax) : "");
+  }, [guest.pax]);
+
+  async function save() {
+    const next = value.trim() === "" ? 0 : Math.floor(Number(value));
+    if (!Number.isFinite(next) || next < 0 || next > 20) {
+      toast.error("Pax must be between 0 and 20.");
+      setValue(guest.pax > 0 ? String(guest.pax) : "");
+      return;
+    }
+    if (next === guest.pax) {
+      setValue(next > 0 ? String(next) : "");
+      return;
+    }
+    setSaving(true);
+    const res = await updateGuestPaxAction(guest.id, next);
+    setSaving(false);
+    if (res.success) {
+      toast.success(res.message ?? "Saved.");
+      router.refresh();
+    } else {
+      toast.error(res.error);
+      setValue(guest.pax > 0 ? String(guest.pax) : "");
+    }
+  }
+
+  return (
+    <div className="relative w-[72px]">
+      <Input
+        type="number"
+        inputMode="numeric"
+        min={0}
+        max={20}
+        step={1}
+        value={value}
+        placeholder={String(auto)}
+        disabled={saving}
+        aria-label={`Pax for ${guest.firstName} ${guest.lastName}`}
+        title={value ? `${value} pax` : `Automatic: ${auto} pax. Type a number to override.`}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            setValue(guest.pax > 0 ? String(guest.pax) : "");
+            (e.currentTarget as HTMLInputElement).blur();
+          }
+        }}
+        className="h-8 pr-6 text-center tabular-nums placeholder:text-muted-foreground/60"
+      />
+      {saving ? (
+        <Loader2 className="absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
+      ) : null}
     </div>
   );
 }

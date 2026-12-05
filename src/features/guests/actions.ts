@@ -42,6 +42,7 @@ export async function createGuestAction(input: unknown): Promise<ActionResult> {
       dietaryRestrictions: clean(d.dietaryRestrictions),
       plusOneAllowed: d.plusOneAllowed,
       plusOneName: clean(d.plusOneName),
+      pax: d.pax,
       groupId: d.groupId ? d.groupId : null,
       notes: clean(d.notes),
     },
@@ -89,6 +90,7 @@ export async function updateGuestAction(id: string, input: unknown): Promise<Act
       dietaryRestrictions: clean(d.dietaryRestrictions),
       plusOneAllowed: d.plusOneAllowed,
       plusOneName: clean(d.plusOneName),
+      pax: d.pax,
       groupId: d.groupId ? d.groupId : null,
       notes: clean(d.notes),
       ...(d.rsvpStatus === "ACCEPTED" ? {} : { checkedInAt: null }),
@@ -112,6 +114,36 @@ export async function updateGuestAction(id: string, input: unknown): Promise<Act
   revalidatePath("/guests");
   revalidatePath("/check-in");
   return ok(undefined, "Guest updated.");
+}
+
+/** Quick inline edit from the guests table. 0 = automatic. */
+export async function updateGuestPaxAction(id: string, pax: number): Promise<ActionResult> {
+  const { wedding, user } = await getCurrentWedding();
+  const value = Math.floor(Number(pax));
+  if (!Number.isFinite(value) || value < 0 || value > 20) {
+    return fail("Pax must be between 0 and 20.");
+  }
+
+  const result = await db.guest.updateMany({
+    where: { id, weddingId: wedding.id, deletedAt: null },
+    data: { pax: value },
+  });
+  if (result.count === 0) return fail("Guest not found.");
+
+  await logActivity({
+    weddingId: wedding.id,
+    userId: user.id,
+    action: "UPDATE",
+    entityType: "Guest",
+    entityId: id,
+    summary: value > 0 ? `Set invitation to ${value} pax` : "Set invitation pax to automatic",
+  });
+
+  revalidatePath("/guests");
+  revalidatePath("/seating");
+  revalidatePath("/check-in");
+  revalidatePath("/dashboard");
+  return ok(undefined, value > 0 ? `Saved: ${value} pax.` : "Saved: automatic pax.");
 }
 
 export async function deleteGuestsAction(ids: string[]): Promise<ActionResult> {
