@@ -247,7 +247,7 @@ export const weddingDefaults = {
       {
         question: "When should I RSVP by?",
         answer:
-          "Kindly send your response on or before December 16, 2026 so we can finalize arrangements with our venue.",
+          "Kindly send your response on or before December 31, 2026 so we can finalize arrangements with our venue.",
       },
       {
         question: "What would you prefer as a wedding gift?",
