@@ -232,7 +232,7 @@ export const weddingDefaults = {
     eyebrow: "Will You Join Us?",
     title: "Send Your Reply",
     // PLACEHOLDER deadline — update to your real RSVP cut-off.
-    deadline: "December 16, 2026",
+    deadline: "December 31, 2026",
     intro:
       "Your presence would make our fairytale complete. Please let us know if you can celebrate beneath the lanterns with us.",
     mealOptions: ["Beef", "Chicken", "Fish", "Vegetarian", "No preference"],
