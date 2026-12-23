@@ -117,9 +117,20 @@ function AttireLightbox({
   onClose: () => void;
 }) {
   const closeRef = React.useRef<HTMLButtonElement>(null);
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+  const closingRef = React.useRef(false);
   const onCloseRef = React.useRef(onClose);
   onCloseRef.current = onClose;
   const [loaded, setLoaded] = React.useState(false);
+
+  // Hide first, clean up after that frame is on screen. Unlocking the page and
+  // restoring focus force a full layout, which phones showed as a slow close.
+  const close = React.useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    if (dialogRef.current) dialogRef.current.style.visibility = "hidden";
+    requestAnimationFrame(() => window.setTimeout(() => onCloseRef.current(), 0));
+  }, []);
 
   React.useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -132,7 +143,7 @@ function AttireLightbox({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onCloseRef.current();
+        close();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -144,17 +155,18 @@ function AttireLightbox({
         ?.focus({ preventScroll: true });
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [close]);
 
   if (typeof document === "undefined") return null;
 
   return createPortal(
     <motion.div
+      ref={dialogRef}
       className="fixed inset-0 z-[130] flex touch-none items-center justify-center p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label={title ? `${title} attire reference` : "Attire reference"}
-      onClick={onClose}
+      onClick={close}
       // Opacity-only fade: composited, no layout or repaint cost.
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -166,7 +178,7 @@ function AttireLightbox({
       <div
         aria-hidden
         className="absolute inset-0 bg-[#0d0610]/[0.93] sm:bg-[#120814]/85 sm:backdrop-blur-md"
-        onClick={onClose}
+        onClick={close}
       />
 
       <button
@@ -174,7 +186,7 @@ function AttireLightbox({
         type="button"
         onClick={(event) => {
           event.stopPropagation();
-          onClose();
+          close();
         }}
         aria-label="Close fullscreen image"
         className="absolute z-30 grid h-12 w-12 place-items-center rounded-full border border-[#e8c880]/80 bg-[#1a0a18]/85 text-[#fff4d2] shadow-[0_6px_20px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,244,210,0.18)] transition-colors duration-200 hover:border-[#f4c444] hover:bg-[#2a1540] hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4c444]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0610]"
@@ -243,6 +255,8 @@ export function Attire() {
   const activeSwatches = activeRole?.swatches ?? [];
   const activeSwatch = activeSwatches[0] ?? "#f5c0cf";
   const colors = paletteForSwatch(activeSwatch);
+  // Remounting the decorative motion can wait until the viewer is gone.
+  const decorHidden = React.useDeferredValue(lightboxIndex !== null);
   const lightboxRole = lightboxIndex !== null ? (roles[lightboxIndex] ?? null) : null;
 
   React.useEffect(() => {
@@ -276,7 +290,7 @@ export function Attire() {
         transition={reduceMotion ? { duration: 0 } : { duration: 0.85, ease: LUXURY }}
       />
       {/* Pause decorative motion while the fullscreen viewer covers the section. */}
-      {lightboxIndex === null ? (
+      {!decorHidden ? (
         <>
           <MagicDust count={12} intensity="soft" className="opacity-35" />
           <SceneAtmosphere tone="lantern-rose" className="opacity-35" />
