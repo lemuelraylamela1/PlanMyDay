@@ -395,25 +395,20 @@ export function Hero() {
           </motion.p>
 
           <motion.h1
-            {...enter(0.55, { y: 24, scale: 0.94 })}
-            className="mt-2.5 w-full text-center text-gold-foil font-display text-[clamp(2.75rem,12.5vw,3.75rem)] font-light leading-[0.94] tracking-[-0.02em] sm:mt-6 sm:text-7xl lg:text-8xl"
-            style={
-              onPhone
-                ? {
-                    // Force solid gold — foil clip + Motion opacity blanks out on Android WebViews.
-                    background: "none",
-                    WebkitBackgroundClip: "border-box",
-                    backgroundClip: "border-box",
-                    color: "#f0d078",
-                    WebkitTextFillColor: "#f0d078",
-                    textShadow:
-                      "0 2px 0 rgba(7,3,20,0.55), 0 10px 28px rgba(0,0,0,0.72)",
-                  }
-                : {
-                    textShadow:
-                      "0 2px 0 rgba(7,3,20,0.55), 0 10px 28px rgba(0,0,0,0.72), 0 22px 60px rgba(0,0,0,0.55)",
-                  }
-            }
+            {...enter(0.55, { y: 18 })}
+            className="mt-2.5 w-full text-center font-display text-[clamp(2.75rem,12.5vw,3.75rem)] font-light leading-[1.05] tracking-[-0.02em] sm:mt-6 sm:text-7xl lg:text-8xl"
+            style={{
+              // Solid gold — foil background-clip + a scale-in paints a second
+              // copy of the name on first load (the "Grazielle" ghost).
+              background: "none",
+              WebkitBackgroundClip: "border-box",
+              backgroundClip: "border-box",
+              color: "#f0d078",
+              WebkitTextFillColor: "#f0d078",
+              textShadow: onPhone
+                ? "0 2px 0 rgba(7,3,20,0.55), 0 10px 28px rgba(0,0,0,0.72)"
+                : "0 2px 0 rgba(7,3,20,0.55), 0 10px 28px rgba(0,0,0,0.72), 0 22px 60px rgba(0,0,0,0.55)",
+            }}
           >
             <span className="block text-center">{firstName}</span>
             {/* Heart ornament framed by hairlines \u2014 reads as a deliberate
