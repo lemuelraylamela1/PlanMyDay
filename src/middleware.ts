@@ -24,6 +24,19 @@ const PROPOSAL_TITLE = "A Special Wedding Proposal";
 const PROPOSAL_DESCRIPTION =
   "You have been invited to hold a special place in our wedding.";
 
+/**
+ * Instagram, Pinterest and Viber also put their name in the user agent of their
+ * in-app browser. Those are guests who tapped the link, not crawlers — serving
+ * them the preview page left them unable to open the invitation or RSVP.
+ */
+function isShareBot(userAgent: string) {
+  const inAppBrowser =
+    /AppleWebKit/i.test(userAgent) &&
+    /Instagram|Pinterest|Viber/i.test(userAgent) &&
+    !/bot|compatible;|facebookexternalhit|meta-external/i.test(userAgent);
+  return SHARE_BOT_UA.test(userAgent) && !inAppBrowser;
+}
+
 function escapeHtml(value: string) {
   return value
     .replaceAll("&", "&amp;")
@@ -91,7 +104,7 @@ export default auth((req) => {
 
   // Serve a tiny OG document to chat crawlers so Messenger/Instagram/WhatsApp
   // get a clean preview (no auth cookies / RSC stream). Humans still get the app.
-  if (SHARE_BOT_UA.test(userAgent)) {
+  if (isShareBot(userAgent)) {
     const origin = nextUrl.origin;
     if (path.startsWith("/invite")) {
       const inviteUrl = `${origin}${path}`;

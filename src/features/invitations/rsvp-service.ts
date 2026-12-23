@@ -77,6 +77,23 @@ export async function submitRsvpForGuest(
   const message = normalizeOptional(input.message);
   const guestEmail = normalizeOptional(input.guestEmail);
 
+  // A field the guest emptied (sent, but blank) must also be cleared on the guest
+  // record — but only if the guest wrote it; the couple's own entries are kept.
+  const clearsField = async (
+    field: "dietaryRestrictions" | "plusOneName",
+    submitted: string | undefined,
+  ) => {
+    const current = guest[field];
+    if (!input.attending || submitted === undefined || submitted.trim() || !current) return false;
+    const earlier = await db.rsvpResponse.findFirst({
+      where: { weddingId: input.weddingId, guestId: input.guestId, [field]: current },
+      select: { id: true },
+    });
+    return Boolean(earlier);
+  };
+  const clearDietary = await clearsField("dietaryRestrictions", input.dietaryRestrictions);
+  const clearPlusOne = await clearsField("plusOneName", input.plusOneName);
+
   await db.$transaction([
     db.rsvpResponse.create({
       data: {
@@ -98,8 +115,8 @@ export async function submitRsvpForGuest(
         invitationStatus: "SENT",
         email: guestEmail ?? guest.email,
         mealPreference: mealPreference ?? guest.mealPreference,
-        dietaryRestrictions: dietaryRestrictions ?? guest.dietaryRestrictions,
-        plusOneName: plusOneName ?? guest.plusOneName,
+        dietaryRestrictions: dietaryRestrictions ?? (clearDietary ? null : guest.dietaryRestrictions),
+        plusOneName: plusOneName ?? (clearPlusOne ? null : guest.plusOneName),
       },
     }),
     ...(input.attending ? [] : [db.seatAssignment.deleteMany({ where: { weddingId: input.weddingId, guestId: input.guestId } })]),

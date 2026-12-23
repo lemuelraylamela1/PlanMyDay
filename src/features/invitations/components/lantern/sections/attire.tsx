@@ -10,6 +10,7 @@ import { MagicDust } from "../effects/magic-dust";
 import { PrismCarousel } from "../effects/prism-carousel";
 import { SceneAtmosphere } from "../effects/scene-atmosphere";
 import { useLanternContent } from "../content-context";
+import { getActiveLenis } from "../experience/lenis-bridge";
 
 const LUXURY = [0.16, 1, 0.3, 1] as const;
 const INK = { r: 42, g: 21, b: 64 };
@@ -79,7 +80,6 @@ function HexSwatch({ hex, label }: { hex: string; label: string }) {
   return (
     <button
       type="button"
-      role="listitem"
       title={value}
       aria-label={`${label}: ${value}`}
       aria-expanded={open}
@@ -124,7 +124,10 @@ function AttireLightbox({
   React.useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    closeRef.current?.focus();
+    // Lenis scrolls by script, which `overflow: hidden` doesn't stop.
+    const lenis = getActiveLenis();
+    lenis?.stop();
+    closeRef.current?.focus({ preventScroll: true });
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -135,6 +138,10 @@ function AttireLightbox({
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
+      lenis?.start();
+      document
+        .querySelector<HTMLElement>('#attire button[aria-current="true"]')
+        ?.focus({ preventScroll: true });
       window.removeEventListener("keydown", onKeyDown);
     };
   }, []);
@@ -353,7 +360,8 @@ export function Attire() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{ duration: 0.85, ease: LUXURY, delay: 0.08 }}
-          className="relative mt-10 sm:mt-12"
+          // Full-bleed on phones so side cards run off the screen edge.
+          className="relative -mx-4 mt-10 sm:mx-0 sm:mt-12"
         >
           <PrismCarousel
             items={carouselItems}
@@ -378,15 +386,24 @@ export function Attire() {
           />
         </motion.div>
 
-        <div
-          className={
-            activeSwatches.length === 10
-              ? "mt-8 mx-auto grid w-fit grid-cols-5 justify-items-center gap-2.5 sm:mt-10 sm:gap-3"
-              : "mt-8 flex flex-wrap items-center justify-center gap-2.5 sm:mt-10"
-          }
-        >
-          {activeSwatches.map((hex) => (
-            <HexSwatch key={`${activeRole.role}-${hex}`} hex={hex} label={activeRole.role} />
+        {/* Every palette shares one grid cell: the section keeps the height of the
+            tallest, so autoplay never pushes the page while a guest scrolls. */}
+        <div className="mt-8 grid items-start justify-items-center sm:mt-10">
+          {roles.map((role) => (
+            <div
+              key={role.role}
+              className={[
+                "[grid-area:1/1]",
+                role.swatches.length === 10
+                  ? "grid w-fit grid-cols-5 justify-items-center gap-2.5 sm:gap-3"
+                  : "flex flex-wrap items-center justify-center gap-2.5",
+                role === activeRole ? "" : "invisible",
+              ].join(" ")}
+            >
+              {role.swatches.map((hex) => (
+                <HexSwatch key={hex} hex={hex} label={role.role} />
+              ))}
+            </div>
           ))}
         </div>
       </div>

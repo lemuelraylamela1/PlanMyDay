@@ -97,6 +97,9 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
     const [index, setIndex] = React.useState(() =>
       wrapIndex(startIndex, Math.max(count, 1)),
     );
+    // Where the carousel came from — tells wrapped cards apart from sliding ones.
+    const [fromIndex, setFromIndex] = React.useState(index);
+    const [inView, setInView] = React.useState(false);
     const [hovering, setHovering] = React.useState(false);
     const [holding, setHolding] = React.useState(false);
     const [sweepKey, setSweepKey] = React.useState(0);
@@ -105,8 +108,6 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
     const indexRef = React.useRef(index);
     const onIndexChangeRef = React.useRef(onIndexChange);
     const didDragRef = React.useRef(false);
-    const tapStartRef = React.useRef<{ x: number; y: number } | null>(null);
-    const lastSelectAtRef = React.useRef(0);
     const onSelectRef = React.useRef(onSelect);
 
     React.useEffect(() => {
@@ -131,6 +132,18 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
       return () => observer.disconnect();
     }, []);
 
+    // Autoplay only while the guest can see it.
+    React.useEffect(() => {
+      const node = stageRef.current;
+      if (!node) return;
+      const observer = new IntersectionObserver(
+        ([entry]) => setInView(Boolean(entry?.isIntersecting)),
+        { threshold: 0.35 },
+      );
+      observer.observe(node);
+      return () => observer.disconnect();
+    }, []);
+
     const goTo = React.useCallback(
       (nextIndex: number) => {
         if (count === 0) return;
@@ -138,6 +151,8 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
           ? wrapIndex(nextIndex, count)
           : Math.max(0, Math.min(count - 1, nextIndex));
         if (clamped === indexRef.current) return;
+        setFromIndex(indexRef.current);
+        indexRef.current = clamped;
         setIndex(clamped);
         setSweepKey((k) => k + 1);
         onIndexChangeRef.current?.(clamped);
@@ -167,6 +182,7 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
       if (count === 0) return;
       const safe = wrapIndex(startIndex, count);
       setIndex(safe);
+      setFromIndex(safe);
       indexRef.current = safe;
     }, [count, startIndex]);
 
@@ -175,6 +191,7 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
       reduceMotion ||
       !autoplay ||
       count < 2 ||
+      !inView ||
       holding ||
       (pauseOnHover && hovering);
 
@@ -184,7 +201,9 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
         goTo(indexRef.current + 1);
       }, Math.max(1.5, interval) * 1000);
       return () => window.clearInterval(id);
-    }, [autoplayBlocked, goTo, interval]);
+      // `index` restarts the countdown, so a manual change is never followed by
+      // an immediate automatic one.
+    }, [autoplayBlocked, goTo, index, interval]);
 
     const slideWidth = Math.min(Math.max(stageWidth * 0.42, 210), 340);
     const step = slideWidth + gap;
@@ -217,6 +236,7 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
       didDragRef.current = false;
 
       const onMove = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== event.pointerId) return;
         const dx = moveEvent.clientX - startX;
         const dy = moveEvent.clientY - startY;
         if (!axis) {
@@ -226,7 +246,11 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
           // Capture only after a confirmed horizontal drag so taps still click.
           if (!capturing) {
             capturing = true;
-            target.setPointerCapture(event.pointerId);
+            try {
+              target.setPointerCapture(event.pointerId);
+            } catch {
+              /* pointer already released */
+            }
           }
         }
         if (axis !== "x") return;
@@ -236,26 +260,33 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
       };
 
       const onUp = (upEvent: PointerEvent) => {
+        if (upEvent.pointerId !== event.pointerId) return;
         if (capturing && target.hasPointerCapture(upEvent.pointerId)) {
           target.releasePointerCapture(upEvent.pointerId);
         }
-        target.removeEventListener("pointermove", onMove);
-        target.removeEventListener("pointerup", onUp);
-        target.removeEventListener("pointercancel", onUp);
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
         releaseHold();
 
-        const dx = upEvent.clientX - startX;
         setDragPx(0);
+        // Any click produced by this drag fires before the timeout.
+        window.setTimeout(() => {
+          didDragRef.current = false;
+        }, 0);
+        // The browser took over the gesture; its coordinates are not a swipe.
+        if (upEvent.type === "pointercancel") return;
+        const dx = upEvent.clientX - startX;
         if (axis === "x" && Math.abs(dx) >= DRAG_THRESHOLD) {
-          didDragRef.current = true;
           if (dx < 0) next();
           else previous();
         }
       };
 
-      target.addEventListener("pointermove", onMove);
-      target.addEventListener("pointerup", onUp);
-      target.addEventListener("pointercancel", onUp);
+      // On window so releasing outside the stage still ends the hold.
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
     };
 
     const onWheel = (event: React.WheelEvent) => {
@@ -272,9 +303,6 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
     };
 
     const selectItem = (item: PrismCarouselItem, itemIndex: number) => {
-      const now = Date.now();
-      if (now - lastSelectAtRef.current < 350) return;
-      lastSelectAtRef.current = now;
       onSelectRef.current?.(item, itemIndex);
       if (item.href) window.location.assign(item.href);
     };
@@ -286,7 +314,11 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
         previous();
-      } else if (event.key === "Enter" || event.key === " ") {
+      } else if (
+        // Buttons inside the carousel handle their own Enter / Space.
+        event.target === event.currentTarget &&
+        (event.key === "Enter" || event.key === " ")
+      ) {
         const item = items[index];
         if (!item) return;
         event.preventDefault();
@@ -294,7 +326,14 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
       }
     };
 
-    const active = items[index];
+    const offsetFrom = (itemIndex: number, center: number) => {
+      const raw = itemIndex - center;
+      if (!loop || count <= 2) return raw;
+      if (raw > count / 2) return raw - count;
+      if (raw < -count / 2) return raw + count;
+      return raw;
+    };
+
     const allowSweep = sweep > 0 && !reduceMotion && !paused;
 
     if (count === 0) return null;
@@ -311,14 +350,18 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
         aria-label={ariaLabel}
         tabIndex={0}
         onKeyDown={onKeyDown}
-        onMouseEnter={() => pauseOnHover && setHovering(true)}
-        onMouseLeave={() => pauseOnHover && setHovering(false)}
+        // Mouse only: a tap emulates mouseenter and would pause autoplay for good.
+        onPointerEnter={(event) => {
+          if (pauseOnHover && event.pointerType === "mouse") setHovering(true);
+        }}
+        onPointerLeave={() => setHovering(false)}
         onWheel={onWheel}
       >
         <div
           ref={stageRef}
           className={cn(
-            "relative flex flex-1 items-center justify-center overflow-hidden py-4",
+            // Clip sideways only, so card shadows aren't cut into a hard line.
+            "relative flex flex-1 items-center justify-center overflow-x-clip py-4",
             draggable && "touch-pan-y cursor-grab active:cursor-grabbing",
           )}
           style={{ perspective: 1200 }}
@@ -326,12 +369,9 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
         >
           <div className="relative h-[min(58vw,420px)] w-full max-h-[460px]">
             {items.map((item, i) => {
-              const rawOffset = i - index;
-              let offset = rawOffset;
-              if (loop && count > 2) {
-                if (rawOffset > count / 2) offset = rawOffset - count;
-                if (rawOffset < -count / 2) offset = rawOffset + count;
-              }
+              const offset = offsetFrom(i, index);
+              // Looping from one end to the other: jump, don't fly across the stage.
+              const wrapped = Math.abs(offset - offsetFrom(i, fromIndex)) > 2;
 
               const isActive = offset === 0;
               const abs = Math.abs(offset);
@@ -377,44 +417,16 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
                     filter: `grayscale(${grayscale}) brightness(${brightness})`,
                   }}
                   transition={
-                    reduceMotion || dragPx !== 0
+                    reduceMotion || dragPx !== 0 || wrapped
                       ? { duration: 0 }
                       : { type: "spring", stiffness: 280, damping: 30 }
                   }
-                  onPointerDown={(event) => {
-                    if (event.button !== 0) return;
-                    tapStartRef.current = {
-                      x: event.clientX,
-                      y: event.clientY,
-                    };
-                  }}
-                  onPointerUp={(event) => {
-                    const start = tapStartRef.current;
-                    tapStartRef.current = null;
-                    if (!start || didDragRef.current) return;
-                    const dist = Math.hypot(
-                      event.clientX - start.x,
-                      event.clientY - start.y,
-                    );
-                    if (dist > 10) return;
-                    if (isActive) {
-                      selectItem(item, i);
-                      return;
-                    }
-                    goTo(i);
-                  }}
-                  onClick={(event) => {
-                    // Pointer-up already handled selection; block duplicate click.
-                    if (didDragRef.current || Math.abs(dragPx) > 8) {
-                      event.preventDefault();
-                      return;
-                    }
-                    event.preventDefault();
-                    if (isActive) {
-                      selectItem(item, i);
-                      return;
-                    }
-                    goTo(i);
+                  // Click only. Also acting on pointer-up made one tap on a side
+                  // card advance the carousel and then open it fullscreen.
+                  onClick={() => {
+                    if (didDragRef.current) return;
+                    if (isActive) selectItem(item, i);
+                    else goTo(i);
                   }}
                 >
                   <Image
@@ -447,24 +459,33 @@ export const PrismCarousel = React.forwardRef<PrismCarouselHandle, Props>(
           </div>
         </div>
 
-        {captions && active ? (
-          <div className="relative z-10 mx-auto flex max-w-xl flex-col items-center px-4 pb-2 text-center">
-            {active.title ? (
-              <h3
-                className="font-display text-2xl font-light tracking-[-0.02em] sm:text-3xl"
-                style={{ color: titleColor }}
+        {/* All captions share one grid cell, so the tallest sets the height and
+            the page below never shifts when the slide changes. */}
+        {captions ? (
+          <div className="relative z-10 mx-auto grid max-w-xl px-4 pb-2 text-center">
+            {items.map((item, i) => (
+              <div
+                key={`${item.src}-${i}`}
+                className={cn("[grid-area:1/1]", i !== index && "invisible")}
               >
-                {active.title}
-              </h3>
-            ) : null}
-            {active.subtitle ? (
-              <p
-                className="mt-1 font-serif text-sm italic sm:text-base"
-                style={{ color: subtitleColor }}
-              >
-                {active.subtitle}
-              </p>
-            ) : null}
+                {item.title ? (
+                  <h3
+                    className="font-display text-2xl font-light tracking-[-0.02em] sm:text-3xl"
+                    style={{ color: titleColor }}
+                  >
+                    {item.title}
+                  </h3>
+                ) : null}
+                {item.subtitle ? (
+                  <p
+                    className="mt-1 font-serif text-sm italic sm:text-base"
+                    style={{ color: subtitleColor }}
+                  >
+                    {item.subtitle}
+                  </p>
+                ) : null}
+              </div>
+            ))}
           </div>
         ) : null}
 

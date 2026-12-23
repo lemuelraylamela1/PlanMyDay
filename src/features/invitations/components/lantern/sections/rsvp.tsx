@@ -100,7 +100,7 @@ export function Rsvp({ token, guest, response }: Props) {
   const [dietaryRestrictions, setDietaryRestrictions] = React.useState(
     response?.dietaryRestrictions ?? "",
   );
-  const [plusOneName, setPlusOneName] = React.useState(response?.plusOneName ?? sponsorPartner ?? "");
+  const [plusOneName, setPlusOneName] = React.useState(sponsorPartner ?? response?.plusOneName ?? "");
   const initialMessage = splitRsvpMessage(response?.message);
   const [message, setMessage] = React.useState(initialMessage.note);
   const [suggestedHashtags, setSuggestedHashtags] = React.useState(
@@ -110,7 +110,7 @@ export function Rsvp({ token, guest, response }: Props) {
   const [error, setError] = React.useState<string | null>(null);
   const [checkIn, setCheckIn] = React.useState<InvitationCheckIn | null>(guest?.checkIn ?? null);
   const [partyCount, setPartyCount] = React.useState<number>(() =>
-    reservedPax ? Math.min(reservedPax, Math.max(1, response?.partySize ?? reservedPax)) : 1,
+    initialPartyCount(response, reservedPax),
   );
 
   // Bumped whenever field values are replaced programmatically, so the
@@ -124,11 +124,19 @@ export function Rsvp({ token, guest, response }: Props) {
     setMeals(parseMeals(next?.mealPreference, mealChoices));
     setDietaryRestrictions(next?.dietaryRestrictions ?? "");
     if (reservedPax) {
-      setPartyCount(Math.min(reservedPax, Math.max(1, next?.partySize ?? reservedPax)));
+      setPartyCount(initialPartyCount(next, reservedPax));
     }
-    setPlusOneName(next?.plusOneName ?? sponsorPartner ?? "");
+    // The couple's current spelling wins over the one in an older reply.
+    setPlusOneName(sponsorPartner ?? next?.plusOneName ?? "");
     setMessage(parts.note);
     setSuggestedHashtags(parts.hashtags);
+  }
+
+  /** Form and receipt differ a lot in height; bring the swapped-in one into view. */
+  function showReplyStart() {
+    window.requestAnimationFrame(() => {
+      scrollToSection("rsvp-reply", { duration: 600, offset: -24 });
+    });
   }
 
   function startChange() {
@@ -137,12 +145,14 @@ export function Rsvp({ token, guest, response }: Props) {
     setError(null);
     setJustSubmitted(false);
     setEditing(true);
+    showReplyStart();
   }
 
   function keepCurrentReply() {
     loadResponse(savedResponse);
     setError(null);
     setEditing(false);
+    showReplyStart();
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -179,6 +189,8 @@ export function Rsvp({ token, guest, response }: Props) {
 
     setPending(true);
     setError(null);
+    // Clear a failure toast from an earlier try, or it sits over the thank-you.
+    toast.dismiss();
     try {
       const res = await fetch("/api/public/invitation-rsvp", {
         method: "POST",
@@ -276,7 +288,7 @@ export function Rsvp({ token, guest, response }: Props) {
           className="relative"
         >
           <OrnateScroll>
-            <header className="mb-7 flex flex-col items-center text-center sm:mb-9">
+            <header className="mb-7 px-2 flex flex-col items-center text-center sm:mb-9">
               <p className={eyebrowCls}>{wedding.rsvp.eyebrow}</p>
               <h2 className="mt-3 font-display text-[2.1rem] font-medium leading-[1.08] tracking-[-0.02em] text-[#2a1540] min-[380px]:text-[2.5rem] sm:text-5xl">
                 {wedding.rsvp.title}
@@ -290,6 +302,7 @@ export function Rsvp({ token, guest, response }: Props) {
               </p>
             </header>
 
+            <div id="rsvp-reply" aria-hidden />
             <AnimatePresence mode="wait">
               {showSuccess ? (
                 <motion.div
@@ -340,7 +353,7 @@ export function Rsvp({ token, guest, response }: Props) {
                         label="Meal"
                         value={savedResponse.mealPreference || "To be confirmed"}
                       />
-                      {savedResponse.plusOneName ? (
+                      {savedResponse.plusOneName && !sponsorPartner ? (
                         <SummaryRow label="Plus one" value={savedResponse.plusOneName} />
                       ) : null}
                       {savedResponse.dietaryRestrictions ? (
@@ -777,7 +790,20 @@ const FreeText = React.memo(function FreeText({
     enterKeyHint: multiline ? undefined : ("next" as const),
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       onValue(e.currentTarget.value),
-    onKeyDown: (e: React.KeyboardEvent) => e.stopPropagation(),
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      e.stopPropagation();
+      // The phone keyboard's "Next" key is Enter, which would submit the RSVP
+      // half-filled. Move to the next field instead.
+      if (multiline || e.key !== "Enter" || e.nativeEvent.isComposing) return;
+      e.preventDefault();
+      const field = e.currentTarget;
+      const fields = Array.from(
+        field.form?.querySelectorAll<HTMLElement>('input[type="text"], textarea') ?? [],
+      );
+      const nextField = fields[fields.indexOf(field) + 1];
+      if (nextField) nextField.focus();
+      else field.blur();
+    },
     onKeyUp: (e: React.KeyboardEvent) => e.stopPropagation(),
   };
 
@@ -834,6 +860,13 @@ function mealIcon(label: string): LucideIcon {
 
 const NO_PREFERENCE = "No preference";
 
+/** Seats preselected on the form. A decline is stored as 1, so it doesn't count. */
+function initialPartyCount(response: InvitationResponse | null | undefined, reservedPax: number) {
+  if (!reservedPax) return 1;
+  const previous = response?.attending ? response.partySize : reservedPax;
+  return Math.min(reservedPax, Math.max(1, previous));
+}
+
 /** "Beef, Chicken" → ["Beef", "Chicken"], keeping only options on the card. */
 function parseMeals(value: string | null | undefined, choices: readonly string[]): string[] {
   if (!value) return [];
@@ -863,8 +896,11 @@ function MealOption({
       aria-checked={selected}
       onClick={onSelect}
       className={cn(
-        "group relative flex min-h-[3.75rem] items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b8860b]/45 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6ead0] active:scale-[0.98] sm:px-4",
-        wide && "col-span-2 justify-center",
+        "group relative flex min-h-[3.75rem] items-center rounded-2xl border px-3 py-2.5 transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b8860b]/45 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6ead0] active:scale-[0.98] sm:px-4",
+        // Two-up cards are too narrow on phones for icon + label side by side.
+        wide
+          ? "col-span-2 justify-center gap-3 text-left"
+          : "flex-col justify-center gap-1.5 text-center min-[420px]:flex-row min-[420px]:justify-start min-[420px]:gap-3 min-[420px]:text-left",
         selected
           ? "border-[#b8860b] bg-gradient-to-br from-[#fff4d2] via-[#f6e0a4] to-[#e9c46a] shadow-[0_8px_20px_-10px_rgba(139,90,11,0.55),inset_0_1px_0_rgba(255,255,255,0.7)]"
           : "border-[#b8860b]/30 bg-[#fffaf0]/90 shadow-[0_2px_6px_-4px_rgba(74,47,12,0.25)] hover:-translate-y-0.5 hover:border-[#b8860b]/60 hover:shadow-[0_8px_18px_-12px_rgba(139,90,11,0.5)]",
